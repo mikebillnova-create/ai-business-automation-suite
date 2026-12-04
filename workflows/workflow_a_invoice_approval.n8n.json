@@ -1,0 +1,63 @@
+{
+  "name": "D4-A Invoice Extraction + Human Approval Gate (Synthetic Demo)",
+  "nodes": [
+    {
+      "name": "Watch Invoice Folder",
+      "type": "n8n-nodes-base.localFileTrigger"
+    },
+    {
+      "name": "Extract Fields & Validate",
+      "type": "n8n-nodes-base.code"
+    },
+    {
+      "name": "Amount > EUR 2500?",
+      "type": "n8n-nodes-base.if"
+    },
+    {
+      "name": "Append Approved CSV",
+      "type": "n8n-nodes-base.spreadsheetFile"
+    },
+    {
+      "name": "Human Approval Queue + Alert",
+      "type": "n8n-nodes-base.telegram"
+    },
+    {
+      "name": "Dead-Letter Error Log",
+      "type": "n8n-nodes-base.writeBinaryFile"
+    }
+  ],
+  "connections": {
+    "Watch Invoice Folder": {
+      "main": [
+        [
+          {
+            "node": "Extract Fields & Validate"
+          }
+        ]
+      ]
+    },
+    "Extract Fields & Validate": {
+      "main": [
+        [
+          {
+            "node": "Amount > EUR 2500?"
+          }
+        ]
+      ]
+    },
+    "Amount > EUR 2500?": {
+      "main": [
+        [
+          {
+            "node": "Human Approval Queue + Alert"
+          }
+        ],
+        [
+          {
+            "node": "Append Approved CSV"
+          }
+        ]
+      ]
+    }
+  }
+}

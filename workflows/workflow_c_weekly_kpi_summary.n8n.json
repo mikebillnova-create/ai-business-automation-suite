@@ -1,0 +1,50 @@
+{
+  "name": "D4-C Weekly Multi-Sheet KPI Report (Synthetic Demo)",
+  "nodes": [
+    {
+      "name": "Monday 07:00 Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger"
+    },
+    {
+      "name": "Read 3 Sheets",
+      "type": "n8n-nodes-base.googleSheets"
+    },
+    {
+      "name": "Aggregate & Flag Anomalies",
+      "type": "n8n-nodes-base.code"
+    },
+    {
+      "name": "Publish Markdown Summary",
+      "type": "n8n-nodes-base.writeBinaryFile"
+    }
+  ],
+  "connections": {
+    "Monday 07:00 Schedule": {
+      "main": [
+        [
+          {
+            "node": "Read 3 Sheets"
+          }
+        ]
+      ]
+    },
+    "Read 3 Sheets": {
+      "main": [
+        [
+          {
+            "node": "Aggregate & Flag Anomalies"
+          }
+        ]
+      ]
+    },
+    "Aggregate & Flag Anomalies": {
+      "main": [
+        [
+          {
+            "node": "Publish Markdown Summary"
+          }
+        ]
+      ]
+    }
+  }
+}

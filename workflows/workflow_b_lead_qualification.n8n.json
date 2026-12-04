@@ -1,0 +1,59 @@
+{
+  "name": "D4-B Inbound Lead 0-100 Scoring & Routing (Synthetic Demo)",
+  "nodes": [
+    {
+      "name": "Webhook /api/intake",
+      "type": "n8n-nodes-base.webhook"
+    },
+    {
+      "name": "Score Lead (0-100)",
+      "type": "n8n-nodes-base.code"
+    },
+    {
+      "name": "Score >= 80?",
+      "type": "n8n-nodes-base.if"
+    },
+    {
+      "name": "Send Booking Link Draft",
+      "type": "n8n-nodes-base.gmail"
+    },
+    {
+      "name": "Start Nurture Sequence",
+      "type": "n8n-nodes-base.httpRequest"
+    }
+  ],
+  "connections": {
+    "Webhook /api/intake": {
+      "main": [
+        [
+          {
+            "node": "Score Lead (0-100)"
+          }
+        ]
+      ]
+    },
+    "Score Lead (0-100)": {
+      "main": [
+        [
+          {
+            "node": "Score >= 80?"
+          }
+        ]
+      ]
+    },
+    "Score >= 80?": {
+      "main": [
+        [
+          {
+            "node": "Send Booking Link Draft"
+          }
+        ],
+        [
+          {
+            "node": "Start Nurture Sequence"
+          }
+        ]
+      ]
+    }
+  }
+}
