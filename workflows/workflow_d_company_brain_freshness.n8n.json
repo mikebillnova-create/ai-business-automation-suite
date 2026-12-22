@@ -1,0 +1,373 @@
+{
+  "name": "Keep the company brain fresh",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "every-monday-08:00",
+      "name": "Every Monday 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "run-now",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sample notes of a fictional company. In production: Notion, Drive and Slack nodes feed this step.\n// newerSource is filled in by hand here. In production a search step compares each note with newer messages and calls.\nconst today = new Date('2026-12-22'); // fixed, so the sample result stays the same; use new Date() in production\nconst n = (id,title,type,owner,reviewed,ttlDays,newerSource,text) => ({id,title,type,owner,reviewed,ttlDays,newerSource,text});\nconst notes = [\n n('POL-004','Refund policy EU','policy','Legal','2026-04-02',180,'Slack #legal 2026-11-30','Refund within 14 days'),\n n('POL-011','Data retention','policy','Security','2026-10-20',180,null,'Logs are kept 30 days'),\n n('HOW-023','Reset a customer workspace','how-to','Support','2026-03-11',120,null,'Open admin, choose reset'),\n n('HOW-031','Rotate the billing key','how-to','Platform','2026-11-02',120,null,'Old key: ' + 'sk_live_' + 'EXAMPLE' + ', replace it in the vault'),\n n('DEC-007','Why we chose Postgres','decision','Platform','2025-12-01',720,null,'Decision record'),\n n('DEC-019','Pricing tiers 2026','decision','RevOps','2026-06-15',720,'Gong call notes 2026-12-10','Three tiers'),\n n('HOW-044','Onboard a new partner','how-to','Partnerships','2026-12-01',120,null,'Checklist with 9 steps'),\n n('FAQ-002','Which regions do we host in?','faq','Security','2026-05-19',90,null,'EU and US'),\n n('HOW-052','Escalate an outage','how-to','Support','2026-11-20',120,null,'Page the on-call, then post in #incidents'),\n];\nreturn notes.map(x => ({json:{...x, ageDays: Math.round((today - new Date(x.reviewed))/864e5)}}));"
+      },
+      "id": "load-knowledge-notes",
+      "name": "Load knowledge notes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.text }}",
+              "rightValue": "sk_live_|AKIA[0-9A-Z]{16}|-----BEGIN",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "secret-inside?",
+      "name": "Secret inside?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a",
+              "name": "status",
+              "value": "blocked",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "hide-from-agents,-alert-owner",
+      "name": "Keep out of the agent list",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        760,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.ageDays > $json.ttlDays || !!$json.newerSource }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "too-old-or-newer-source?",
+      "name": "Too old or newer source?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One short question per note: the newest source is shown next to the old text, the owner decides.\nreturn $input.all().map(({json:x}) => {\n  const why = x.newerSource ? `a newer source disagrees or adds to it (${x.newerSource})` : `last checked ${x.ageDays} days ago, limit is ${x.ttlDays}`;\n  return {json:{status:'needs owner', id:x.id, owner:x.owner, title:x.title, question:`${x.title}: ${why}. Is \"${x.text}\" still correct? Reply: yes, change or retire.`}};\n});"
+      },
+      "id": "ask-the-owner-one-question",
+      "name": "One question per note",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a",
+              "name": "status",
+              "value": "fresh",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "mark-as-fresh",
+      "name": "Mark as fresh",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1040,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "id": "collect-all-notes",
+      "name": "Collect all notes",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1320,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Every note ends in exactly one bucket. If the count does not match, the run fails loudly.\nconst all = $input.all().map(i => i.json);\nconst by = s => all.filter(x => x.status === s);\nconst total = $('Load knowledge notes').all().length;\nif (all.length !== total) throw new Error(`lost notes: ${total - all.length}`);\nreturn [{json:{ checked: total, fresh: by('fresh').length, needsOwner: by('needs owner').length, blocked: by('blocked').length,\n  agentsMayUse: by('fresh').map(x => x.id), questions: by('needs owner').map(x => `${x.owner}: ${x.question}`), alerts: by('blocked').map(x => `${x.id} kept out of the agent list, tell ${x.owner}`)}}];"
+      },
+      "id": "freshness-report",
+      "name": "Freshness report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Keep the company brain fresh\nEvery note has an owner, a type and a review limit.\nAgents only read notes marked **fresh**. The owner gets **one short question per note**: yes, change or retire.",
+        "height": 180,
+        "width": 520,
+        "color": 4
+      },
+      "id": "s1",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#knowledge",
+          "mode": "name"
+        },
+        "text": "={{ $json.questions.concat($json.alerts).join('\\n') }}",
+        "otherOptions": {}
+      },
+      "id": "ask-owners-in-slack-add-your-account",
+      "name": "Ask owners in Slack (add your account)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1800,
+        100
+      ],
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "Every Monday 08:00": {
+      "main": [
+        [
+          {
+            "node": "Load knowledge notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Load knowledge notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load knowledge notes": {
+      "main": [
+        [
+          {
+            "node": "Secret inside?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Secret inside?": {
+      "main": [
+        [
+          {
+            "node": "Keep out of the agent list",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Too old or newer source?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep out of the agent list": {
+      "main": [
+        [
+          {
+            "node": "Collect all notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Too old or newer source?": {
+      "main": [
+        [
+          {
+            "node": "One question per note",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark as fresh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One question per note": {
+      "main": [
+        [
+          {
+            "node": "Collect all notes",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Mark as fresh": {
+      "main": [
+        [
+          {
+            "node": "Collect all notes",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Collect all notes": {
+      "main": [
+        [
+          {
+            "node": "Freshness report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Freshness report": {
+      "main": [
+        [
+          {
+            "node": "Ask owners in Slack (add your account)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Amsterdam"
+  }
+}

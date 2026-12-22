@@ -1,59 +1,446 @@
 {
-  "name": "D4-B Inbound Lead 0-100 Scoring & Routing (Synthetic Demo)",
+  "name": "New lead to the right follow-up",
   "nodes": [
     {
-      "name": "Webhook /api/intake",
-      "type": "n8n-nodes-base.webhook"
+      "parameters": {
+        "content": "## New lead to the right follow-up\nWorks from a web form (webhook) or from the ten sample leads.\nEvery point in the score has a reason you can read, so sales can argue with it. A bad address or a double entry stops here.\nBefore you publish the web form: set header authentication on the first step.",
+        "height": 200,
+        "width": 520,
+        "color": 4
+      },
+      "id": "note",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -300
+      ]
     },
     {
-      "name": "Score Lead (0-100)",
-      "type": "n8n-nodes-base.code"
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "web-form",
+      "name": "Web form",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b7d2c9e4-1f35-4c1b-8c52-6a40e3d8f172"
     },
     {
-      "name": "Score >= 80?",
-      "type": "n8n-nodes-base.if"
+      "parameters": {},
+      "id": "run-with-sample-data",
+      "name": "Run with sample data",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
     },
     {
-      "name": "Send Booking Link Draft",
-      "type": "n8n-nodes-base.gmail"
+      "parameters": {
+        "jsCode": "const l = (name, email, company, employees, budget, message) => ({ json: { name, email, company, employees, budget, message } });\nreturn [\n  l('Anna','anna@logistics.example','Example Logistics',45,8000,'We need to automate order intake this month'),\n  l('Bram','bram@bakery.example','Example Bakery',6,900,'How does it work?'),\n  l('Cleo','cleo@legal.example','Example Legal',22,5000,'Urgent: automate our client intake'),\n  l('Dirk','dirk.garage.example','Example Garage',3,500,'Call me'),\n  l('Emma','emma@freemail.example','',1,0,'Just curious'),\n  l('Finn','finn@clinic.example','Example Clinic',30,1500,'Looking to automate appointment reminders'),\n  l('Anna','anna@logistics.example','Example Logistics',45,8000,'We need to automate order intake this month'),\n  l('Gina','gina@studio.example','Example Studio',8,2500,'Can you connect our CRM and mailbox?'),\n  l('Hugo','hugo@wholesale.example','Example Wholesale',60,12000,'Replace manual data entry, start this month'),\n  l('Iris','iris@school.example','Example School',15,0,'Do you have a brochure?'),\n];"
+      },
+      "id": "sample-leads",
+      "name": "Sample leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ]
     },
     {
-      "name": "Start Nurture Sequence",
-      "type": "n8n-nodes-base.httpRequest"
+      "parameters": {
+        "jsCode": "// Same address with the same message is a double entry. A new question from the same person is not.\n// Test runs start empty. In an active workflow n8n remembers this between runs.\nconst seen = ($getWorkflowStaticData('global').seen ??= {});\nreturn $input.all().map(({ json }) => {\n  const x = json.body ?? json;\n  const email = String(x.email ?? '').trim().toLowerCase();\n  const number = v => { const t = String(v ?? '').toLowerCase().replace(/[.,]\\d{2}$/, '').replace(/[^\\dk]/g, ''); return (parseInt(t) || 0) * (t.endsWith('k') ? 1000 : 1); };\n  const budget = number(x.budget), people = number(x.employees);\n  const key = `${email}|${String(x.message ?? '').trim()}`;\n  const why = [];\n  let score = 0;\n  const add = (points, reason, yes) => { if (yes) { score += points; why.push(`+${points} ${reason}`); } };\n  add(35, 'budget of 5,000 or more', budget >= 5000);\n  add(20, 'budget of 1,000 or more', budget >= 1000 && budget < 5000);\n  add(20, '20 or more people', people >= 20);\n  add(10, '5 to 19 people', people >= 5 && people < 20);\n  add(20, 'wants to start now', /urgent|this month|asap/i.test(x.message));\n  add(15, 'asks for automation', /automat|connect|manual/i.test(x.message));\n  add(10, 'company address', !/@(gmail|outlook|hotmail|yahoo|freemail)\\./.test(email));\n  let route = score >= 80 ? 'priority' : score >= 45 ? 'qualified' : 'nurture';\n  if (!/^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$/.test(email)) { route = 'failed'; why.unshift('address is not valid'); }\n  else if (seen[key]) { route = 'failed'; why.unshift('already received'); }\n  else seen[key] = true;\n  return { json: { name: x.name, email, company: x.company, score, route, why } };\n});"
+      },
+      "id": "check-and-score",
+      "name": "Check and score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "priority",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "priority",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "priority"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "qualified",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "qualified",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "qualified"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "nurture",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "nurture",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "nurture"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "failed",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "failed"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "which-route",
+      "name": "Which route?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        700,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "next",
+              "value": "=Call {{ $json.name }} ({{ $json.company }}) within one hour",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "call-within-one-hour",
+      "name": "Call within one hour",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        980,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "next",
+              "value": "=Draft for {{ $json.name }}: two times to talk this week, a person sends it",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "draft-with-booking-link",
+      "name": "Draft with booking link",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        980,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "next",
+              "value": "=Add {{ $json.email }} to the monthly update, with an unsubscribe link",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "monthly-update",
+      "name": "Monthly update",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        980,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "next",
+              "value": "=Not contacted: {{ $json.why[0] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "failed-items",
+      "name": "Failed items",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        980,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 4
+      },
+      "id": "collect-everything",
+      "name": "Collect everything",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1260,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const all = $input.all().map(i => i.json);\nconst received = $('Check and score').all().length;\nif (all.length !== received) throw new Error(`${received - all.length} leads got lost`);\nconst n = r => all.filter(x => x.route === r).length;\nreturn [{ json: { received, priority: n('priority'), qualified: n('qualified'), nurture: n('nurture'), failed: n('failed'),\n  list: all.sort((a, b) => b.score - a.score).map(x => `${x.score} ${x.route}: ${x.next}`) } }];"
+      },
+      "id": "result",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        100
+      ]
     }
   ],
   "connections": {
-    "Webhook /api/intake": {
+    "Web form": {
       "main": [
         [
           {
-            "node": "Score Lead (0-100)"
+            "node": "Check and score",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
     },
-    "Score Lead (0-100)": {
+    "Run with sample data": {
       "main": [
         [
           {
-            "node": "Score >= 80?"
+            "node": "Sample leads",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
     },
-    "Score >= 80?": {
+    "Sample leads": {
       "main": [
         [
           {
-            "node": "Send Booking Link Draft"
+            "node": "Check and score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check and score": {
+      "main": [
+        [
+          {
+            "node": "Which route?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which route?": {
+      "main": [
+        [
+          {
+            "node": "Call within one hour",
+            "type": "main",
+            "index": 0
           }
         ],
         [
           {
-            "node": "Start Nurture Sequence"
+            "node": "Draft with booking link",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Monthly update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failed items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call within one hour": {
+      "main": [
+        [
+          {
+            "node": "Collect everything",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft with booking link": {
+      "main": [
+        [
+          {
+            "node": "Collect everything",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Monthly update": {
+      "main": [
+        [
+          {
+            "node": "Collect everything",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Failed items": {
+      "main": [
+        [
+          {
+            "node": "Collect everything",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Collect everything": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
     }
+  },
+  "settings": {
+    "executionOrder": "v1"
   }
 }

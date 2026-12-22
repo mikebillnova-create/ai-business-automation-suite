@@ -1,15 +1,48 @@
-# D4 — Multi-Process Business Automation Suite (Personal Lab Demo)
+# n8n automations that check themselves
 
-**Label:** Reproducible personal lab demonstration using 100% synthetic data (no real client data).
+[![tests](https://github.com/mikebillnova-create/ai-business-automation-suite/actions/workflows/test.yml/badge.svg)](https://github.com/mikebillnova-create/ai-business-automation-suite/actions/workflows/test.yml)
 
-## What is included
-1. **Workflow A — Invoice Extraction + Human Approval Gate:** parses 10 synthetic invoices to CSV, routes invoices > EUR 2,500 to `out/human_approval_queue.json`, and catches corrupt input into `out/dead_letter.jsonl` (0 crashes).
-2. **Workflow B — Inbound Lead 0–100 Qualification:** scores 10 synthetic leads, routes priority/qualified/nurture, and catches malformed email addresses in `out/dead_letter.jsonl`.
-3. **Workflow C — Weekly 3-Sheet KPI Aggregation:** merges 3 operational sheets into `out/weekly_kpi_report.md`.
-4. **n8n exports:** `workflows/*.n8n.json` (3 importable workflow definitions).
+Five n8n workflows for work that costs a small company hours every week: invoices, new leads, the weekly report and finding the right answer in your own documents. They all follow one idea: **AI may prepare the work, plain code checks it, and a person decides about money.**
 
-## Run & verify (< 5 seconds)
+![Workflow E after a run](docs/workflow_e.png)
+
+| Workflow | What it does for you | Result on the sample data |
+|---|---|---|
+| **A. Invoices** | Reads invoices, stops wrong totals and duplicates, and waits for a person when the amount is large | 10 received: 5 booked, 1 booked after approval, 1 rejected, 3 stopped |
+| **B. Leads** | Gives every lead a score with the reasons next to it and picks the follow-up | 10 received: 3 priority, 2 qualified, 3 for the monthly update, 2 stopped |
+| **C. Weekly report** | Puts three sources on one page and names the days that are far from normal | 21 rows, 2 odd days found |
+| **D. Fresh knowledge** | Finds notes that are too old, notes with a newer source and notes with a secret inside, and writes the question for the owner | 9 notes: 4 fresh, 4 questions, 1 kept out |
+| **E. Answers with proof** | AI answers a question from your notes and must quote one sentence. Code looks that sentence up. Not found? Then the question goes to a person | 4 questions with the test model: 2 answered, 1 invented answer stopped, 1 honest "the notes do not say" |
+
+A to D run without any key or account. E needs one model account.
+
+## Try it
+
+Download a file from [`workflows/`](workflows), open n8n, choose *Import from file* and press *Execute workflow*. The yellow note in each workflow tells you what you are looking at.
+
+## Tested in a real n8n
+
 ```bash
-python3 run_eval.py --selftest
+docker run --rm -v "$PWD":/repo:ro --entrypoint node docker.n8n.io/n8nio/n8n:3.7.4 /repo/test/run.js
 ```
-See `BENCHMARK.md` for measured runtimes and outputs.
+
+This starts n8n, runs all five workflows and compares the results. The test also tries to break them:
+
+- it opens the approval link without answering, as a chat app does for a preview, and nothing may be approved;
+- it sends the same lead twice through the web form, and the second one has to stop;
+- it uses a model that makes up a fact with a fake quote, and nobody may see that answer.
+
+GitHub repeats the test after every change.
+
+## Before you use it for real
+
+All data in here is made up. For your own company you still need to:
+
+1. replace the sample steps with your mailbox, form or sheets;
+2. add your account to the Slack steps, which are switched off now, or use Teams, Telegram or email instead;
+3. set header authentication on the two web addresses (B and E);
+4. keep the numbers you have already handled in your own database when the volume grows. n8n remembers them between runs, and that is fine for a small team.
+
+## Who made this
+
+Mike Dufour, automation and AI engineer from the Netherlands. I build systems like these, tests included: [havendigital.co.uk](https://havendigital.co.uk). MIT license.

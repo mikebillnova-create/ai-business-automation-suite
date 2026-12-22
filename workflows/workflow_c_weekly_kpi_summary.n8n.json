@@ -1,50 +1,268 @@
 {
-  "name": "D4-C Weekly Multi-Sheet KPI Report (Synthetic Demo)",
+  "name": "Weekly report that points at the odd days",
   "nodes": [
     {
-      "name": "Monday 07:00 Schedule",
-      "type": "n8n-nodes-base.scheduleTrigger"
+      "parameters": {
+        "content": "## Weekly report that points at the odd days\nThree sources, one page. The workflow compares each day with the normal day of that week and names what needs a look.",
+        "height": 200,
+        "width": 520,
+        "color": 4
+      },
+      "id": "note",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -300
+      ]
     },
     {
-      "name": "Read 3 Sheets",
-      "type": "n8n-nodes-base.googleSheets"
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "every-monday-07-00",
+      "name": "Every Monday 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
     },
     {
-      "name": "Aggregate & Flag Anomalies",
-      "type": "n8n-nodes-base.code"
+      "parameters": {},
+      "id": "run-with-sample-data",
+      "name": "Run with sample data",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
     },
     {
-      "name": "Publish Markdown Summary",
-      "type": "n8n-nodes-base.writeBinaryFile"
+      "parameters": {
+        "jsCode": "// Replace with a Google Sheets node that returns the same columns.\nconst days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];\nconst orders = [31,28,33,30,35,22,19];\nreturn days.map((day, i) => ({ json: { source: 'orders', day, value: orders[i] } }));"
+      },
+      "id": "sales-sheet",
+      "name": "Sales sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Replace with a Google Sheets node that returns the same columns.\nconst days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];\nconst tickets = [12,11,13,41,12,6,5];\nreturn days.map((day, i) => ({ json: { source: 'support tickets', day, value: tickets[i] } }));"
+      },
+      "id": "support-sheet",
+      "name": "Support sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Replace with a Google Sheets node that returns the same columns.\nconst days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];\nconst spend = [130,125,132,128,131,410,127];\nreturn days.map((day, i) => ({ json: { source: 'ad spend in EUR', day, value: spend[i] } }));"
+      },
+      "id": "ads-sheet",
+      "name": "Ads sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "id": "put-sources-together",
+      "name": "Put sources together",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        540,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nconst median = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };\nconst names = [...new Set(rows.map(r => r.source))];\nif (names.length !== 3 || rows.length !== 21) throw new Error(`expected 3 sources with 7 days, got ${names.length} with ${rows.length} rows`);\nreturn names.map(source => {\n  const r = rows.filter(x => x.source === source), m = median(r.map(x => x.value));\n  return { json: { source, total: r.reduce((s, x) => s + x.value, 0), normalDay: m,\n    odd: r.filter(x => x.value > 2 * m || x.value < m / 3).map(x => `${x.day}: ${x.value}, a normal day is ${m}`) } };\n});"
+      },
+      "id": "totals-and-odd-days",
+      "name": "Totals and odd days",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $input.all().map(i => i.json);\nconst report = ['# Last week', '', '| Source | Total | Normal day |', '|---|---:|---:|', ...s.map(x => `| ${x.source} | ${x.total} | ${x.normalDay} |`), '', '## Look at this first',\n  ...s.flatMap(x => x.odd.map(o => `- **${x.source}** on ${o}`))].join('\\n');\nreturn [{ json: { report, oddDays: s.flatMap(x => x.odd).length } }];"
+      },
+      "id": "write-the-report",
+      "name": "Write the report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#weekly-report",
+          "mode": "name"
+        },
+        "text": "={{ $json.report }}",
+        "otherOptions": {}
+      },
+      "id": "send-to-slack-add-your-account",
+      "name": "Send to Slack (add your account)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1240,
+        100
+      ],
+      "disabled": true
     }
   ],
   "connections": {
-    "Monday 07:00 Schedule": {
+    "Every Monday 07:00": {
       "main": [
         [
           {
-            "node": "Read 3 Sheets"
+            "node": "Sales sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Support sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Ads sheet",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
     },
-    "Read 3 Sheets": {
+    "Run with sample data": {
       "main": [
         [
           {
-            "node": "Aggregate & Flag Anomalies"
+            "node": "Sales sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Support sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Ads sheet",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
     },
-    "Aggregate & Flag Anomalies": {
+    "Sales sheet": {
       "main": [
         [
           {
-            "node": "Publish Markdown Summary"
+            "node": "Put sources together",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Support sheet": {
+      "main": [
+        [
+          {
+            "node": "Put sources together",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Ads sheet": {
+      "main": [
+        [
+          {
+            "node": "Put sources together",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Put sources together": {
+      "main": [
+        [
+          {
+            "node": "Totals and odd days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Totals and odd days": {
+      "main": [
+        [
+          {
+            "node": "Write the report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the report": {
+      "main": [
+        [
+          {
+            "node": "Send to Slack (add your account)",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
     }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Amsterdam"
   }
 }

@@ -1,0 +1,14 @@
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  n8n:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD":/repo:ro --entrypoint node docker.n8n.io/n8nio/n8n:3.7.4 /repo/test/run.js

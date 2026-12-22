@@ -1,63 +1,470 @@
 {
-  "name": "D4-A Invoice Extraction + Human Approval Gate (Synthetic Demo)",
+  "name": "Invoice to booking, with a person in the loop",
   "nodes": [
     {
-      "name": "Watch Invoice Folder",
-      "type": "n8n-nodes-base.localFileTrigger"
+      "parameters": {
+        "content": "## Invoice to booking, with a person in the loop\nTen sample invoices: one unreadable, one with a wrong total, one sent twice, two above EUR 2,500.\n**Large amounts wait for a person.** The run pauses until someone fills in the approval form. A form, because chat apps open links by themselves to show a preview.\nExtraction is plain code here, so it runs without a key. Swap in an LLM node and keep the checks after it.",
+        "height": 200,
+        "width": 520,
+        "color": 4
+      },
+      "id": "note",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -300
+      ]
     },
     {
-      "name": "Extract Fields & Validate",
-      "type": "n8n-nodes-base.code"
+      "parameters": {},
+      "id": "run-with-sample-data",
+      "name": "Run with sample data",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
     },
     {
-      "name": "Amount > EUR 2500?",
-      "type": "n8n-nodes-base.if"
+      "parameters": {
+        "jsCode": "const inv = (no, supplier, date, sub, vat, total) => `Supplier: ${supplier}\\nInvoice: ${no}\\nDate: ${date}\\nSubtotal: ${sub}\\nVAT: ${vat}\\nTotal: ${total}`;\nconst files = [\n  inv('INV-1001','Example Office Supplies','2026-12-01','120.00','25.20','145.20'),\n  inv('INV-1002','Example Hosting','2026-12-01','80.00','16.80','96.80'),\n  inv('INV-1003','Example Machines','2026-12-02','3500.00','735.00','4235.00'),\n  inv('INV-1004','Example Print Shop','2026-12-03','410.00','86.10','496.10'),\n  'S%%lier: ??? scan failed ###',\n  inv('INV-1006','Example Catering','2026-12-04','200.00','42.00','342.00'),\n  inv('INV-1007','Example Renovation','2026-12-05','8000.00','1680.00','9680.00'),\n  inv('INV-1008','Example Cleaning','2026-12-05','300.00','63.00','363.00'),\n  inv('INV-1002','Example Hosting','2026-12-01','80.00','16.80','96.80'),\n  inv('INV-1010','Example Courier','2026-12-07','55.00','11.55','66.55'),\n];\nreturn files.map((text, i) => ({ json: { file: `invoice-${i + 1}.txt`, text } }));"
+      },
+      "id": "sample-invoices",
+      "name": "Sample invoices",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
     },
     {
-      "name": "Append Approved CSV",
-      "type": "n8n-nodes-base.spreadsheetFile"
+      "parameters": {
+        "jsCode": "const field = (t, k) => (t.match(new RegExp(`^${k}:\\\\s*(.+)$`, 'm')) || [])[1]?.trim() ?? null;\nreturn $input.all().map(({ json }) => {\n  const t = json.text;\n  return { json: { file: json.file, invoice: field(t, 'Invoice'), supplier: field(t, 'Supplier'), date: field(t, 'Date'),\n    subtotal: Number(field(t, 'Subtotal') ?? NaN), vat: Number(field(t, 'VAT') ?? NaN), total: Number(field(t, 'Total') ?? NaN) } };\n});"
+      },
+      "id": "read-the-fields",
+      "name": "Read the fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
     },
     {
-      "name": "Human Approval Queue + Alert",
-      "type": "n8n-nodes-base.telegram"
+      "parameters": {
+        "jsCode": "// Nothing is booked on trust: every field present, the sum is right, and no invoice twice.\n// Test runs start empty. With a real trigger and an active workflow, n8n remembers the numbers between runs.\nconst seen = ($getWorkflowStaticData('global').seen ??= {});\nreturn $input.all().map(({ json: x }) => {\n  let problem = '';\n  const key = `${x.supplier}|${x.invoice}`;\n  if (!x.invoice || !x.supplier || [x.subtotal, x.vat, x.total].some(Number.isNaN)) problem = 'cannot read all fields';\n  else if (Math.abs(x.subtotal + x.vat - x.total) > 0.01) problem = `total is ${x.total}, expected ${(x.subtotal + x.vat).toFixed(2)}`;\n  else if (seen[key]) problem = 'already received';\n  else seen[key] = true;\n  return { json: { ...x, problem } };\n});"
+      },
+      "id": "check-before-booking",
+      "name": "Check before booking",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        100
+      ]
     },
     {
-      "name": "Dead-Letter Error Log",
-      "type": "n8n-nodes-base.writeBinaryFile"
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.problem !== '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "problem-found",
+      "name": "Problem found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "status",
+              "value": "failed",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "failed-items",
+      "name": "Failed items",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.total > 2500 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "over-eur-2-500",
+      "name": "Over EUR 2,500?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One message for all large invoices, with the link to the approval form.\nconst list = $input.all().map(i => i.json);\nreturn [{ json: { form: $execution.resumeFormUrl, message: `${list.length} invoices need your approval: ` + list.map(x => `${x.invoice} ${x.supplier}, EUR ${x.total.toFixed(2)}`).join('; ') } }];"
+      },
+      "id": "ask-for-approval",
+      "name": "Ask for approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#invoice-approval",
+          "mode": "name"
+        },
+        "text": "={{ $json.message }}\n{{ $json.form }}",
+        "otherOptions": {}
+      },
+      "id": "send-to-slack-add-your-account",
+      "name": "Send to Slack (add your account)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1580,
+        60
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "resume": "form",
+        "formTitle": "Approve invoices",
+        "formDescription": "={{ $('Ask for approval').item.json.message }}",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve all"
+                  },
+                  {
+                    "option": "Approve only these numbers"
+                  },
+                  {
+                    "option": "Reject all"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Invoice numbers",
+              "fieldType": "text",
+              "placeholder": "INV-1003, INV-1007"
+            }
+          ]
+        },
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 3,
+        "resumeUnit": "days",
+        "options": {}
+      },
+      "id": "wait-for-a-person",
+      "name": "Wait for a person",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1800,
+        60
+      ],
+      "webhookId": "a3c1f0b2-6d1e-4f0a-9a57-2b7e51c0d9f4"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Anything the person did not clearly approve stays rejected. No answer within three days counts as a no.\nconst f = $input.first().json;\nconst named = String(f['Invoice numbers'] ?? '').split(/[\\s,;]+/).filter(Boolean);\nconst ok = x => f.Decision === 'Approve all' || (f.Decision === 'Approve only these numbers' && named.includes(x.invoice));\nreturn $('Over EUR 2,500?').all(0).map(({ json }) => ({ json: { ...json, status: ok(json) ? 'booked after approval' : 'rejected' } }));"
+      },
+      "id": "apply-the-decision",
+      "name": "Apply the decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2020,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "status",
+              "value": "booked",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "book-directly",
+      "name": "Book directly",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1580,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "id": "collect-everything",
+      "name": "Collect everything",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        2260,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const all = $input.all().map(i => i.json);\nconst received = $('Sample invoices').all().length;\nif (all.length !== received) throw new Error(`${received - all.length} invoices got lost`);\nconst n = s => all.filter(x => x.status === s).length;\nreturn [{ json: { received, booked: n('booked'), bookedAfterApproval: n('booked after approval'), rejected: n('rejected'), failed: n('failed'),\n  failedItems: all.filter(x => x.status === 'failed').map(x => `${x.file}: ${x.problem}`) } }];"
+      },
+      "id": "result",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        120
+      ]
     }
   ],
   "connections": {
-    "Watch Invoice Folder": {
+    "Run with sample data": {
       "main": [
         [
           {
-            "node": "Extract Fields & Validate"
+            "node": "Sample invoices",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
     },
-    "Extract Fields & Validate": {
+    "Sample invoices": {
       "main": [
         [
           {
-            "node": "Amount > EUR 2500?"
+            "node": "Read the fields",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
     },
-    "Amount > EUR 2500?": {
+    "Read the fields": {
       "main": [
         [
           {
-            "node": "Human Approval Queue + Alert"
+            "node": "Check before booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check before booking": {
+      "main": [
+        [
+          {
+            "node": "Problem found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Problem found?": {
+      "main": [
+        [
+          {
+            "node": "Failed items",
+            "type": "main",
+            "index": 0
           }
         ],
         [
           {
-            "node": "Append Approved CSV"
+            "node": "Over EUR 2,500?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Over EUR 2,500?": {
+      "main": [
+        [
+          {
+            "node": "Ask for approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Book directly",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask for approval": {
+      "main": [
+        [
+          {
+            "node": "Send to Slack (add your account)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Slack (add your account)": {
+      "main": [
+        [
+          {
+            "node": "Wait for a person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for a person": {
+      "main": [
+        [
+          {
+            "node": "Apply the decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed items": {
+      "main": [
+        [
+          {
+            "node": "Collect everything",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Book directly": {
+      "main": [
+        [
+          {
+            "node": "Collect everything",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Apply the decision": {
+      "main": [
+        [
+          {
+            "node": "Collect everything",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Collect everything": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
     }
+  },
+  "settings": {
+    "executionOrder": "v1"
   }
 }
