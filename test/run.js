@@ -1,4 +1,4 @@
-// Runs the five workflows in a real n8n and compares the results. Start it with the command in the README.
+// Runs the six workflows in a real n8n and compares the results. Start it with the command in the README.
 const { execFile, spawn } = require('child_process'); const fs = require('fs'); const http = require('http');
 const { promisify } = require('util'); const { DatabaseSync } = require('node:sqlite'); const run = promisify(execFile);
 const HOME = '/tmp/n8n-test', URL_ = 'http://127.0.0.1:5678', sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -10,9 +10,13 @@ const reply = q => /refund/.test(q) ? { found: true, answer: '14 days', noteId: 
   : /outage/.test(q) ? { found: true, answer: 'Page the person on call', noteId: 'HOW-052', proof: 'First page the person on call, then post in #incidents with the time and the affected region.' }
   : /people work/.test(q) ? { found: true, answer: '120 people', noteId: 'POL-011', proof: 'The company has 120 people in four offices.' }
   : { found: false, answer: '', noteId: '', proof: '' };
+// For the site visit it gives one good point, one with an invented sentence, one that quotes a law and one with an urgency that does not exist.
+const visit = { punten: [['Ladder niet vastgemaakt', 'Ladder vastzetten', 'nu', 'Ladder staat los tegen stelling 4 en is niet vastgemaakt.'], ['Heftruck rijdt te snel', 'Snelheid beperken', 'nu', 'Heftruck reed met 20 km per uur door de loods.'],
+  ['Label verlopen', 'Laten keuren volgens artikel III.3-20 van de codex', 'deze week', 'Brandblusser bij deur 2 heeft een keuringslabel van maart 2024.'], ['Vluchtweg versmald', 'Pallets weghalen', 'ooit', 'Vluchtweg achter de laadkade is half dicht door pallets.']]
+  .map(([waarneming, maatregel, urgentie, bewijs]) => ({ waarneming, risico: 'letsel', maatregel, urgentie, bewijs })) };
 const model = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d).on('end', () => {
   const q = /Question: (.*?)\\n/.exec(b)?.[1] ?? ''; res.setHeader('content-type', 'application/json');
-  res.end(JSON.stringify({ id: 'x', object: 'chat.completion', created: 1, model: 'test', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify({ output: reply(q) }) } }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })); }); });
+  res.end(JSON.stringify({ id: 'x', object: 'chat.completion', created: 1, model: 'test', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify({ output: /Genummerde notities/.test(b) ? visit : reply(q) }) } }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })); }); });
 
 // n8n stores a run as a flat list with references; this puts it back together.
 function unpack(text) { const a = JSON.parse(text); const at = i => { const v = a[i]; return Array.isArray(v) ? v.map(one) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, one(x)])) : v; };
@@ -41,8 +45,8 @@ const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.str
   await n8n(['import:credentials', '--input=' + HOME + '/cred.json']); await n8n(['import:workflow', '--separate', '--input=' + HOME + '/wf']);
   const b = (await (await fetch(URL_ + '/rest/workflows/suiteb', { headers: { cookie, 'browser-id': 'test' } })).json()).data;
   check('B goes live', (await post('/workflows/suiteb/activate', { versionId: b.versionId }, { cookie })).status, 200);
-  await Promise.all(['a', 'b', 'c', 'd', 'e'].map(async x => { const r = await post(`/workflows/suite${x}/run`, { triggerToStartFrom: { name: x === 'd' ? 'Run now' : 'Run with sample data' } }, { cookie }); if (!r.ok) console.log(x, r.status, (await r.text()).slice(0, 300)); }));
-  for (let i = 0; i < 60 && ['a', 'b', 'c', 'd', 'e'].some(x => ['new', 'running'].includes(last('suite' + x)?.status ?? 'new')); i++) await sleep(500);
+  await Promise.all(['a', 'b', 'c', 'd', 'e', 'f'].map(async x => { const r = await post(`/workflows/suite${x}/run`, { triggerToStartFrom: { name: x === 'd' ? 'Run now' : 'Run with sample data' } }, { cookie }); if (!r.ok) console.log(x, r.status, (await r.text()).slice(0, 300)); }));
+  for (let i = 0; i < 60 && ['a', 'b', 'c', 'd', 'e', 'f'].some(x => ['new', 'running'].includes(last('suite' + x)?.status ?? 'new')); i++) await sleep(500);
 
   let a = last('suitea'); check('A waits for a person', a.status, 'waiting');
   const form = out(a, 'Ask for approval')[0].form.replace(/^https?:\/\/[^/]+/, URL_);
@@ -62,5 +66,9 @@ const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.str
   const d = out(last('suited'), 'Freshness report')[0]; check('D result', [d.checked, d.fresh, d.needsOwner, d.blocked], [9, 4, 4, 1]);
   const e = out(last('suitee'), 'Look up the proof'); if (process.env.MODEL_URL) console.log(JSON.stringify(e, null, 1));
   else check('E result, the invented answer is stopped', e.map(x => x.source ?? x.reason), ['POL-004', 'HOW-052', 'the proof is not in the note', 'the notes do not say']);
+  const f = out(last('suitef'), 'Controleer elk punt')[0]; if (process.env.MODEL_URL) console.log(JSON.stringify(f, null, 1));
+  else { check('F keeps the one point that rests on the notes', f.punten.map(p => [p.waarneming, p.zin]), [['Ladder niet vastgemaakt', 1]]);
+    check('F stops the rest and says why', f.gestopt.map(g => g.reden), ['de bewijszin staat niet in de notities', 'noemt een wet of norm, die vul jij in', 'onbekende urgentie']);
+    check('F shows every sentence that is not in the report', f.nietVerwerkt.length, 5); }
   server.kill(); console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error(String(e.message).slice(0, 300), String(e.stdout ?? '').slice(-500)); process.exit(1); });
