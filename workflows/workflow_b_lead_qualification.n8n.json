@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## New lead to the right follow-up\nWorks from a web form (webhook) or from the ten sample leads.\nEvery point in the score has a reason you can read, so sales can argue with it. A bad address or a double entry stops here.\nBefore you publish the web form: set header authentication on the first step.",
+        "content": "## New lead to the right follow-up\nWorks from a web form (webhook) or from the ten sample leads.\nEvery point in the score has a reason you can read, so sales can argue with it. A bad address or a double entry stops here.\nBefore you publish the web form: set header authentication on the first step. Start n8n with N8N_CONCURRENCY_PRODUCTION_LIMIT=1, or equal leads in the same moment all get through.",
         "height": 200,
         "width": 520,
         "color": 4

@@ -2,7 +2,8 @@
 const { execFile, spawn } = require('child_process'); const fs = require('fs'); const http = require('http');
 const { promisify } = require('util'); const { DatabaseSync } = require('node:sqlite'); const run = promisify(execFile);
 const HOME = '/tmp/n8n-test', URL_ = 'http://127.0.0.1:5678', sleep = ms => new Promise(r => setTimeout(r, ms));
-const env = { ...process.env, N8N_USER_FOLDER: HOME, N8N_DIAGNOSTICS_ENABLED: 'false', N8N_VERSION_NOTIFICATIONS_ENABLED: 'false' };
+const env = { ...process.env, N8N_USER_FOLDER: HOME, N8N_DIAGNOSTICS_ENABLED: 'false', N8N_VERSION_NOTIFICATIONS_ENABLED: 'false',
+  N8N_CONCURRENCY_PRODUCTION_LIMIT: '1' }; // one web request at a time; without it, equal requests in the same moment all get through
 const n8n = args => run('n8n', args, { env: { ...env, N8N_RUNNERS_BROKER_PORT: '5690' }, maxBuffer: 5e7 });
 
 // A model that answers two questions well, invents a fact for the third and admits it does not know the fourth.
@@ -56,6 +57,8 @@ const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.str
   const lead = message => fetch(URL_ + '/webhook/lead-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Test', email: 'test@firm.example', company: 'Firm', employees: '25', budget: '€ 8.000,00', message }) }).then(r => r.json()).then(r => (Array.isArray(r) ? r[0] : r).list[0]);
   check('B web form, first time', (await lead('Automate our orders this month')).slice(0, 13), '100 priority:'); await sleep(1500);
   check('B web form, same message again', await lead('Automate our orders this month'), '100 failed: Not contacted: already received'); await sleep(1500);
+  const atOnce = await Promise.all(Array.from({ length: 20 }, () => lead('Twenty times at the same moment')));
+  check('B web form, the same lead 20 times at once', [atOnce.filter(x => x.startsWith('65 qualified:')).length, atOnce.filter(x => x.endsWith('already received')).length], [1, 19]);
   check('B web form, new question', (await lead('One more thing about our mailbox')).slice(0, 13), '65 qualified:');
 
   check('C odd days', out(last('suitec'), 'Write the report')[0].oddDays, 2);
