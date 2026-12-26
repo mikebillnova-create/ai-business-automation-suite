@@ -10,8 +10,8 @@ const reply = q => /refund/.test(q) ? { found: true, answer: '14 days', noteId: 
   : /outage/.test(q) ? { found: true, answer: 'Page the person on call', noteId: 'HOW-052', proof: 'First page the person on call, then post in #incidents with the time and the affected region.' }
   : /people work/.test(q) ? { found: true, answer: '120 people', noteId: 'POL-011', proof: 'The company has 120 people in four offices.' }
   : { found: false, answer: '', noteId: '', proof: '' };
-// For the site visit it gives one good point, one with an invented sentence, one that quotes a law and one with an urgency that does not exist.
-const visit = { punten: [['Ladder niet vastgemaakt', 'Ladder vastzetten', 'nu', 'Ladder staat los tegen stelling 4 en is niet vastgemaakt.'], ['Heftruck rijdt te snel', 'Snelheid beperken', 'nu', 'Heftruck reed met 20 km per uur door de loods.'],
+// For the safety walk it gives two good points (one rests on a sentence of two words), one invented sentence, one that quotes a law and one with an urgency that does not exist.
+const visit = { punten: [['Ladder niet vastgemaakt', 'Ladder vastzetten', 'nu', 'Ladder staat los tegen stelling nr. 4 en is niet vastgemaakt.'], ['Leuning los', 'Vastzetten en 24 uur laten uitharden', 'nu', 'Leuning los.'], ['Heftruck rijdt te snel', 'Snelheid beperken', 'nu', 'Heftruck reed met 20 km per uur door de loods.'],
   ['Label verlopen', 'Laten keuren volgens artikel III.3-20 van de codex', 'deze week', 'Brandblusser bij deur 2 heeft een keuringslabel van maart 2024.'], ['Vluchtweg versmald', 'Pallets weghalen', 'ooit', 'Vluchtweg achter de laadkade is half dicht door pallets.']]
   .map(([waarneming, maatregel, urgentie, bewijs]) => ({ waarneming, risico: 'letsel', maatregel, urgentie, bewijs })) };
 const model = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d).on('end', () => {
@@ -67,8 +67,11 @@ const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.str
   const e = out(last('suitee'), 'Look up the proof'); if (process.env.MODEL_URL) console.log(JSON.stringify(e, null, 1));
   else check('E result, the invented answer is stopped', e.map(x => x.source ?? x.reason), ['POL-004', 'HOW-052', 'the proof is not in the note', 'the notes do not say']);
   const f = out(last('suitef'), 'Controleer elk punt')[0]; if (process.env.MODEL_URL) console.log(JSON.stringify(f, null, 1));
-  else { check('F keeps the one point that rests on the notes', f.punten.map(p => [p.waarneming, p.zin]), [['Ladder niet vastgemaakt', 1]]);
+  else { check('F keeps the two points that quote the notes', f.punten.map(p => [p.waarneming, p.zin]), [['Ladder niet vastgemaakt', 1], ['Leuning los', 6]]);
     check('F stops the rest and says why', f.gestopt.map(g => g.reden), ['de bewijszin staat niet in de notities', 'noemt een wet of norm, die vul jij in', 'onbekende urgentie']);
-    check('F shows every sentence that is not in the report', f.nietVerwerkt.length, 5); }
+    check('F shows every sentence that is not in the report', f.nietVerwerkt.length, 6);
+    const step = JSON.parse(fs.readFileSync(__dirname + '/../workflows/workflow_f_veiligheidsrondgang.n8n.json')).nodes.find(n => n.name === 'Controleer elk punt').parameters.jsCode;
+    const broken = new Function('$input', '$', step)({ all: () => [{ json: { output: {} } }] }, () => ({ itemMatching: () => ({ json: { zinnen: ['Gaslek.'] } }) }))[0].json;
+    check('F says so when the model gives no usable answer', [broken.fout.slice(0, 41), broken.nietVerwerkt], ['het model gaf geen bruikbaar antwoord, we', ['Gaslek.']]); }
   server.kill(); console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error(String(e.message).slice(0, 300), String(e.stdout ?? '').slice(-500)); process.exit(1); });
