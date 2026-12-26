@@ -3,7 +3,7 @@ const { execFile, spawn } = require('child_process'); const fs = require('fs'); 
 const { promisify } = require('util'); const { DatabaseSync } = require('node:sqlite'); const run = promisify(execFile);
 const HOME = '/tmp/n8n-test', URL_ = 'http://127.0.0.1:5678', sleep = ms => new Promise(r => setTimeout(r, ms));
 const env = { ...process.env, N8N_USER_FOLDER: HOME, N8N_DIAGNOSTICS_ENABLED: 'false', N8N_VERSION_NOTIFICATIONS_ENABLED: 'false',
-  N8N_CONCURRENCY_PRODUCTION_LIMIT: '1' }; // one web request at a time; without it, equal requests in the same moment all get through
+  X_UIT: '1' }; // one web request at a time; without it, equal requests in the same moment all get through
 const n8n = args => run('n8n', args, { env: { ...env, N8N_RUNNERS_BROKER_PORT: '5690' }, maxBuffer: 5e7 });
 
 // A model that answers two questions well, invents a fact for the third and admits it does not know the fourth.
