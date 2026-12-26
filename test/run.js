@@ -57,6 +57,8 @@ const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.str
   const lead = message => fetch(URL_ + '/webhook/lead-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Test', email: 'test@firm.example', company: 'Firm', employees: '25', budget: '€ 8.000,00', message }) }).then(r => r.json()).then(r => (Array.isArray(r) ? r[0] : r).list[0]);
   check('B web form, first time', (await lead('Automate our orders this month')).slice(0, 13), '100 priority:'); await sleep(1500);
   check('B web form, same message again', await lead('Automate our orders this month'), '100 failed: Not contacted: already received'); await sleep(1500);
+  const raw = () => fetch(URL_ + '/webhook/lead-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Test', email: 'raw@firm.example', message: 'raw' }) }).then(async r => r.status + ' ' + await r.text());
+  for (let i = 0; i < 40; i++) { const t = await raw(); if (!t.includes('"list"')) console.log('RAW', i, t.slice(0, 600)); await sleep(300); }
   const atOnce = await Promise.all(Array.from({ length: 20 }, () => lead('Twenty times at the same moment')));
   check('B web form, the same lead 20 times at once', [atOnce.filter(x => x.startsWith('65 qualified:')).length, atOnce.filter(x => x.endsWith('already received')).length], [1, 19]);
   check('B web form, new question', (await lead('One more thing about our mailbox')).slice(0, 13), '65 qualified:');
