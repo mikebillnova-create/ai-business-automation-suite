@@ -31,6 +31,7 @@ This starts n8n, runs all six workflows and compares the results. The test also 
 
 - it opens the approval link without answering, as a chat app does for a preview, and nothing may be approved;
 - it sends the same lead twice through the web form, and the second one has to stop;
+- it sends the same lead 20 times at the same moment, and only one may get through;
 - it uses a model that makes up a fact with a fake quote, and nobody may see that answer;
 - it uses a model that invents an observation and quotes a law article in a safety report, and both have to stay out of the draft.
 
@@ -43,7 +44,8 @@ All data in here is made up. For your own company you still need to:
 1. replace the sample steps with your mailbox, form or sheets;
 2. add your account to the Slack steps, which are switched off now, or use Teams, Telegram or email instead;
 3. set header authentication on the two web addresses (B and E);
-4. keep the numbers you have already handled in your own database when the volume grows. n8n remembers them between runs, and that is fine for a small team.
+4. start n8n with `N8N_CONCURRENCY_PRODUCTION_LIMIT=1`. n8n saves what it remembers when a run ends, so runs that overlap do not see each other. Without this setting all 20 equal leads got through; with it, one did. It makes every workflow on that n8n wait its turn;
+5. keep the numbers you have already handled in your own database, with a unique key, when the volume grows.
 
 ## Who made this
 
