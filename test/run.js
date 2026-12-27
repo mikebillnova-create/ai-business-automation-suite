@@ -75,6 +75,11 @@ const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.str
     check('F shows every sentence that is not in the report', f.nietVerwerkt.length, 6);
     const step = JSON.parse(fs.readFileSync(__dirname + '/../workflows/workflow_f_veiligheidsrondgang.n8n.json')).nodes.find(n => n.name === 'Controleer elk punt').parameters.jsCode;
     const broken = new Function('$input', '$', step)({ all: () => [{ json: { output: {} } }] }, () => ({ itemMatching: () => ({ json: { zinnen: ['Gaslek.'] } }) }))[0].json;
+    const kept = maatregel => new Function('$input', '$', step)({ all: () => [{ json: { output: { punten: [{ waarneming: 'Gaslek', risico: 'brand', maatregel, urgentie: 'nu', bewijs: 'Gaslek.' }] } } }] }, () => ({ itemMatching: () => ({ json: { zinnen: ['Gaslek.'] } }) }))[0].json.punten.length;
+    const laws = ['de Arbowet', 'Arbeidsomstandighedenwet', 'het Bouwbesluit', 'PGS 15', 'Europese regelgeving', 'NEN 3140', 'artikel 3.5', 'richtlijn 2009/104/EG', 'wettelijk verplicht', 'het KB van 1998', 'de Welzijnswet', 'het ARAB', 'NBN EN 3-7', 'de normen', 'NEN3140', 'nen 3140', 'PGS15', 'ISO45001', 'EN 397', 'atex zone 2', 'kb van 1998', 'de bouwverordening', 'de veiligheidsnormen', 'het Besluit bouwwerken leefomgeving', 'het Bbl', 'het veiligheidsreglement', 'de Arbeidsomstandighedenregeling', 'de ministeriële regeling'];
+    check('F stops a law or standard under its common names', laws.filter(l => kept('Herstellen volgens ' + l)), []);
+    const plain = ['Leuning vastzetten', 'Enorm gat dichten', 'Normaal slot plaatsen', 'Laten weten aan de ploeg', 'Natte vloer drogen', 'Besluit nemen over de trap', 'Kabel in een goot leggen', 'Regelaar vervangen', 'Isolatie herstellen', 'Trap EN leuning schoonmaken', 'Mensen op afstand houden', 'Klimaatregeling nakijken'];
+    check('F leaves plain measures alone', plain.filter(m => !kept(m)), []);
     check('F says so when the model gives no usable answer', [broken.fout.slice(0, 41), broken.nietVerwerkt], ['het model gaf geen bruikbaar antwoord, we', ['Gaslek.']]); }
   server.kill(); console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error(String(e.message).slice(0, 300), String(e.stdout ?? '').slice(-500)); process.exit(1); });

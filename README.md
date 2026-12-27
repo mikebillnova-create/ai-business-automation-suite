@@ -13,7 +13,7 @@ Six n8n workflows for work that costs a small company hours every week: invoices
 | **C. Weekly report** | Puts three sources on one page and names the days that are far from normal | 21 rows, 2 odd days found |
 | **D. Fresh knowledge** | Finds notes that are too old, notes with a newer source and notes with a secret inside, and writes the question for the owner | 9 notes: 4 fresh, 4 questions, 1 kept out |
 | **E. Answers with proof** | AI answers a question from your notes and must quote one sentence. Code looks that sentence up. Not found? Then the question goes to a person | 4 questions with the test model: 2 answered, 1 invented answer stopped, 1 honest "the notes do not say" |
-| **F. Safety walk to draft report** (in Dutch) | AI turns the notes of a safety walk into points with a risk, a measure and an urgency. Code looks up the sentence each point quotes, stops points that name a law or standard, and lists every sentence that is not in the report. Whether the risk and the measure are right is for the safety adviser, who checks and signs | 8 sentences with the test model: 2 points kept, 3 stopped, 6 sentences listed for a second look |
+| **F. Safety walk to draft report** (in Dutch) | AI turns the notes of a safety walk into points with a risk, a measure and an urgency. Code looks up the sentence each point quotes, stops points that name a law or standard it recognises, and lists every sentence that is not in the report. Whether the risk and the measure are right is for the safety adviser, who checks and signs | 8 sentences with the test model: 2 points kept, 3 stopped, 6 sentences listed for a second look |
 
 A to D run without any key or account. E and F need one model account.
 
